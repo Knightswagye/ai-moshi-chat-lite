@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Moshi Chat</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- 登录页面 -->
+        <div id="login-page" class="page">
+            <div class="login-box">
+                <h1>🤖 AI Moshi Chat</h1>
+                <input type="text" id="username" placeholder="用户名" autocomplete="off">
+                <input type="password" id="password" placeholder="密码">
+                <button onclick="login()">登录</button>
+                <p id="login-error"></p>
+            </div>
+        </div>
+        
+        <!-- 聊天页面 -->
+        <div id="chat-page" class="page hidden">
+            <div class="sidebar">
+                <div class="user-info">
+                    <span id="user-name"></span>
+                    <span id="user-balance">余额: --</span>
+                    <button onclick="logout()">退出</button>
+                </div>
+                <div class="model-select">
+                    <label>模型:</label>
+                    <select id="model-select">
+                        <option value="gpt-3.5-turbo">GPT-3.5</option>
+                        <option value="gpt-4">GPT-4</option>
+                    </select>
+                </div>
+                <button onclick="newChat()" class="new-chat-btn">+ 新对话</button>
+                <div id="chat-list"></div>
+            </div>
+            
+            <div class="chat-main">
+                <div id="messages"></div>
+                <div class="input-area">
+                    <textarea id="message-input" placeholder="输入消息..." rows="3"></textarea>
+                    <button onclick="sendMessage()">发送</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="app.js"></script>
+</body>
+</html>
