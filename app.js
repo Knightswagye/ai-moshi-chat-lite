@@ -43,6 +43,7 @@ window.onload = function() {
 function showLoginPage() {
     document.getElementById('login-page').classList.remove('hidden');
     document.getElementById('chat-page').classList.add('hidden');
+    closePreview();
 }
 
 // 显示聊天页
@@ -125,11 +126,13 @@ function logout() {
     currentUser = null;
     currentChatId = null;
     chats = [];
+    closePreview();
     showLoginPage();
 }
 
 // 新对话
 function newChat() {
+    closePreview();
     const chatId = Date.now().toString();
     const chat = { id: chatId, title: '新对话', messages: [] };
     chats.unshift(chat);
@@ -147,6 +150,7 @@ function deleteChat(chatId, event) {
     saveChats();
     
     if (currentChatId === chatId) {
+        closePreview();
         if (chats.length > 0) {
             loadChat(chats[0].id);
         } else {
@@ -159,6 +163,7 @@ function deleteChat(chatId, event) {
 
 // 加载对话
 function loadChat(chatId) {
+    closePreview();
     currentChatId = chatId;
     renderChatList();
     renderMessages();
@@ -185,9 +190,10 @@ function renderMessages() {
     if (!chat) return;
     
     const messagesEl = document.getElementById('messages');
-    messagesEl.innerHTML = chat.messages.map(msg => `
+    messagesEl.innerHTML = chat.messages.map((msg, idx) => `
         <div class="message ${msg.role}">
             <div class="message-content">${formatMessage(msg.content)}</div>
+            ${msg.role === 'assistant' ? `<button class="preview-btn msg-preview-btn" onclick="showPreview(${idx})">📄 预览文档</button>` : ''}
         </div>
     `).join('');
     messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -256,6 +262,159 @@ async function sendMessage() {
     
     // 刷新余额
     loadBalance();
+}
+
+// ========== 文档预览功能 ==========
+
+let currentPreviewContent = '';
+let currentTables = [];
+
+function showPreview(msgIndex) {
+    const chat = chats.find(c => c.id === currentChatId);
+    if (!chat) return;
+    
+    const msg = chat.messages[msgIndex];
+    if (!msg || msg.role !== 'assistant') return;
+    
+    currentPreviewContent = msg.content;
+    currentTables = extractTables(msg.content);
+    
+    const previewPanel = document.getElementById('preview-panel');
+    const previewContent = document.getElementById('preview-content');
+    
+    // 渲染Markdown
+    previewContent.innerHTML = marked.parse(msg.content);
+    
+    // 显示面板
+    previewPanel.classList.remove('hidden');
+    document.getElementById('chat-page').classList.add('has-preview');
+}
+
+function closePreview() {
+    document.getElementById('preview-panel').classList.add('hidden');
+    document.getElementById('chat-page').classList.remove('has-preview');
+    currentPreviewContent = '';
+    currentTables = [];
+}
+
+function extractTables(text) {
+    const tables = [];
+    // 匹配Markdown表格格式
+    const tableRegex = /\|.+\|[\r\n]+}\|[-| :]+\|[\r\n]+((?:\|.+\|[\r\n]*)+)/g;
+    let match;
+    
+    while ((match = tableRegex.exec(text)) !== null) {
+        const rows = match[0].split('\n').filter(row => row.trim() && !row.match(/^[\|\- :]+$/));
+        const tableData = rows.map(row => 
+            row.split('|').filter(cell => cell.trim()).map(cell => cell.trim())
+        );
+        if (tableData.length >= 2) {
+            tables.push(tableData);
+        }
+    }
+    return tables;
+}
+
+async function downloadDocx() {
+    if (!currentPreviewContent) return;
+    
+    try {
+        const { Document, Packer, Paragraph, TextRun, HeadingLevel } = docx;
+        
+        const sections = currentPreviewContent.split('\n\n');
+        const docChildren = [];
+        
+        for (const section of sections) {
+            const trimmed = section.trim();
+            if (!trimmed) continue;
+            
+            // 处理标题
+            if (trimmed.startsWith('# ')) {
+                docChildren.push(new Paragraph({
+                    text: trimmed.slice(2),
+                    heading: HeadingLevel.HEADING_1,
+                }));
+            } else if (trimmed.startsWith('## ')) {
+                docChildren.push(new Paragraph({
+                    text: trimmed.slice(3),
+                    heading: HeadingLevel.HEADING_2,
+                }));
+            } else if (trimmed.startsWith('### ')) {
+                docChildren.push(new Paragraph({
+                    text: trimmed.slice(4),
+                    heading: HeadingLevel.HEADING_3,
+                }));
+            } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+                // 无序列表
+                const items = trimmed.split('\n').filter(line => line.trim());
+                for (const item of items) {
+                    docChildren.push(new Paragraph({
+                        children: [new TextRun({ text: item.replace(/^[-*]\s*/, '• '), size: 24 })],
+                    }));
+                }
+            } else if (/^\d+\.\s/.test(trimmed)) {
+                // 有序列表
+                const items = trimmed.split('\n').filter(line => line.trim());
+                for (const item of items) {
+                    docChildren.push(new Paragraph({
+                        children: [new TextRun({ text: item.replace(/^\d+\.\s*/, ''), size: 24 })],
+                    }));
+                }
+            } else if (trimmed.includes('|')) {
+                // 跳过表格（Word导出复杂）
+                continue;
+            } else {
+                // 普通段落
+                docChildren.push(new Paragraph({
+                    children: [new TextRun({ text: trimmed.replace(/\n/g, ' '), size: 24 })],
+                }));
+            }
+        }
+        
+        const doc = new Document({
+            sections: [{
+                properties: {},
+                children: docChildren,
+            }],
+        });
+        
+        const blob = await Packer.toBlob(doc);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `文档_${Date.now()}.docx`;
+        a.click();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        alert('导出Word失败: ' + err.message);
+    }
+}
+
+function downloadExcel() {
+    if (currentTables.length === 0) {
+        alert('当前文档没有检测到表格数据');
+        return;
+    }
+    
+    try {
+        const wb = XLSX.utils.book_new();
+        
+        currentTables.forEach((table, idx) => {
+            const ws = XLSX.utils.aoa_to_sheet(table);
+            XLSX.utils.book_append_sheet(wb, ws, `表格${idx + 1}`);
+        });
+        
+        const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        const blob = new Blob([wbout], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `表格数据_${Date.now()}.xlsx`;
+        a.click();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        alert('导出Excel失败: ' + err.message);
+    }
 }
 
 // HTML转义

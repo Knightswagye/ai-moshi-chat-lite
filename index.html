@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Moshi Chat</title>
     <link rel="stylesheet" href="style.css">
+    <!-- Markdown渲染 -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Word导出 -->
+    <script src="https://cdn.jsdelivr.net/npm/docx@8.2.0/build/index.umd.js"></script>
+    <!-- Excel导出 -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
     <div id="app">
@@ -44,6 +50,19 @@
                     <textarea id="message-input" placeholder="输入消息..." rows="3"></textarea>
                     <button onclick="sendMessage()">发送</button>
                 </div>
+            </div>
+            
+            <!-- 文档预览面板 -->
+            <div id="preview-panel" class="preview-panel hidden">
+                <div class="preview-header">
+                    <span class="preview-title">📄 文档预览</span>
+                    <div class="preview-actions">
+                        <button onclick="downloadDocx()" class="preview-btn">下载Word</button>
+                        <button onclick="downloadExcel()" class="preview-btn">下载Excel</button>
+                        <button onclick="closePreview()" class="preview-btn close-btn">✕</button>
+                    </div>
+                </div>
+                <div id="preview-content" class="preview-content"></div>
             </div>
         </div>
     </div>
