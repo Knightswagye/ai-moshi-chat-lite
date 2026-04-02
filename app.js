@@ -4,7 +4,25 @@ const API_BASE = 'https://api.ai-moshi.com';
 // 全局状态
 let currentUser = null;
 let currentChatId = null;
-let chats = JSON.parse(localStorage.getItem('chats') || '[]');
+let chats = [];
+
+// 获取当前用户的存储key
+function getStorageKey() {
+    return `chats_${currentUser?.username || 'guest'}`;
+}
+
+// 加载对话
+function loadChats() {
+    const key = getStorageKey();
+    const stored = localStorage.getItem(key);
+    chats = stored ? JSON.parse(stored) : [];
+}
+
+// 保存对话
+function saveChats() {
+    const key = getStorageKey();
+    localStorage.setItem(key, JSON.stringify(chats));
+}
 
 // 页面加载
 window.onload = function() {
@@ -13,6 +31,7 @@ window.onload = function() {
     
     if (token && userData) {
         currentUser = JSON.parse(userData);
+        loadChats();
         showChatPage();
         loadBalance();
     } else {
@@ -65,6 +84,7 @@ async function login() {
             localStorage.setItem('token', data.data);
             currentUser = { username };
             localStorage.setItem('user', JSON.stringify(currentUser));
+            loadChats();
             showChatPage();
             loadBalance();
         } else {
@@ -118,6 +138,25 @@ function newChat() {
     loadChat(chatId);
 }
 
+// 删除对话
+function deleteChat(chatId, event) {
+    event.stopPropagation();
+    if (!confirm('确定删除这个对话？')) return;
+    
+    chats = chats.filter(c => c.id !== chatId);
+    saveChats();
+    
+    if (currentChatId === chatId) {
+        if (chats.length > 0) {
+            loadChat(chats[0].id);
+        } else {
+            newChat();
+        }
+    } else {
+        renderChatList();
+    }
+}
+
 // 加载对话
 function loadChat(chatId) {
     currentChatId = chatId;
@@ -128,9 +167,14 @@ function loadChat(chatId) {
 // 渲染对话列表
 function renderChatList() {
     const listEl = document.getElementById('chat-list');
+    if (chats.length === 0) {
+        listEl.innerHTML = '<div class="empty-hint">暂无对话</div>';
+        return;
+    }
     listEl.innerHTML = chats.map(chat => `
         <div class="chat-item ${chat.id === currentChatId ? 'active' : ''}" onclick="loadChat('${chat.id}')">
-            ${escapeHtml(chat.title)}
+            <span class="chat-title">${escapeHtml(chat.title)}</span>
+            <button class="delete-btn" onclick="deleteChat('${chat.id}', event)">🗑️</button>
         </div>
     `).join('');
 }
@@ -165,11 +209,12 @@ async function sendMessage() {
     if (!chat) return;
     
     // 添加用户消息
-    chat.messages.push({ role: 'user', content, time: new Date() });
+    chat.messages.push({ role: 'user', content: content, time: new Date() });
     if (chat.title === '新对话') {
         chat.title = content.slice(0, 20) + (content.length > 20 ? '...' : '');
     }
     saveChats();
+    renderChatList();
     renderMessages();
     input.value = '';
     
@@ -211,11 +256,6 @@ async function sendMessage() {
     
     // 刷新余额
     loadBalance();
-}
-
-// 保存对话
-function saveChats() {
-    localStorage.setItem('chats', JSON.stringify(chats));
 }
 
 // HTML转义
